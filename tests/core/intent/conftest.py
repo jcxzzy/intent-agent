@@ -3,6 +3,9 @@ from __future__ import annotations
 import os
 from typing import List
 
+import hashlib
+import struct
+
 import numpy as np
 import pytest
 
@@ -55,10 +58,25 @@ def all_intents(interview_intent, general_intent) -> List[IntentDef]:
 
 
 class MockEmbeddingClient:
+    @staticmethod
+    def _deterministic_vector(text: str, dim: int = 128) -> np.ndarray:
+        """Generate a deterministic unit vector from text without using numpy.random."""
+        raw = hashlib.sha256(text.encode("utf-8")).digest()
+        seed = struct.unpack("<Q", raw[:8])[0]
+        # Use simple LCG to generate values instead of numpy.random
+        values = []
+        state = seed
+        for _ in range(dim):
+            state = (state * 6364136223846793005 + 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+            values.append((state / 0x7FFFFFFFFFFFFFFF) * 2.0 - 1.0)
+        vec = np.array(values, dtype=np.float32)
+        norm = np.linalg.norm(vec)
+        if norm > 0:
+            vec = vec / norm
+        return vec
+
     async def embed(self, text: str) -> np.ndarray:
-        rng = np.random.RandomState(hash(text) % (2**31))
-        vec = rng.randn(128).astype(np.float32)
-        return vec / np.linalg.norm(vec)
+        return self._deterministic_vector(text)
 
     async def embed_batch(self, texts: List[str]) -> List[np.ndarray]:
         return [await self.embed(t) for t in texts]
