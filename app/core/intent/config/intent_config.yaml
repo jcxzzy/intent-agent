@@ -1,0 +1,72 @@
+thresholds:
+  rule: 0.85
+  embedding: 0.78
+  llm: 0.60
+
+llm:
+  model: "gpt-4o-mini"
+  temperature: 0.0
+  max_tokens: 200
+  use_cot: true
+  candidate_top_k: 3
+
+intents:
+  - id: interview_analysis
+    display_name: "面试分析"
+    description: "用户请求分析面试内容、评估面试表现"
+    route_to: "interview_agent"
+    rules:
+      - patterns: ["分析.*面试", "面试.*评估", "面试表现", "面试复盘"]
+        confidence: 0.92
+      - keywords: ["面试分析", "复盘", "面试总结"]
+        confidence: 0.85
+    examples:
+      - "帮我分析一下刚才的面试"
+      - "这次面试我表现怎么样"
+      - "帮我复盘今天的面试"
+
+  - id: memory_recall
+    display_name: "记忆召回"
+    description: "查询历史面试记录或用户偏好"
+    route_to: "memory_agent"
+    rules:
+      - patterns: ["之前.*面试", "上次.*说过", "我记得"]
+        confidence: 0.90
+      - keywords: ["历史记录", "上次面试", "之前的"]
+        confidence: 0.85
+    examples:
+      - "上次面试我犯过什么错误"
+      - "我之前说过喜欢什么技术栈"
+
+  - id: report_generation
+    display_name: "报告生成"
+    description: "生成面试报告、导出总结"
+    route_to: "report_agent"
+    rules:
+      - patterns: ["生成.*报告", "导出.*总结", "面试报告"]
+        confidence: 0.93
+    examples:
+      - "帮我生成面试分析报告"
+      - "导出这次面试的总结"
+
+  - id: preference_setting
+    display_name: "偏好设置"
+    description: "修改用户偏好和配置"
+    route_to: "preference_agent"
+    requires_context: true
+    rules:
+      - patterns: ["设置.*偏好", "修改.*配置", "默认.*改为"]
+        confidence: 0.91
+    examples:
+      - "把默认语言改成英文"
+      - "我不希望自动分析"
+
+  - id: general_qa
+    display_name: "通用问答"
+    description: "一般性问答和闲聊"
+    route_to: "general_agent"
+    is_default: true
+    rules: []
+    examples:
+      - "你好"
+      - "你能做什么"
