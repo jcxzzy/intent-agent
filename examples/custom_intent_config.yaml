@@ -1,0 +1,67 @@
+# 客服场景意图配置示例
+# 演示如何通过 YAML 配置适配不同业务场景
+
+thresholds:
+  rule: 0.85
+  embedding: 0.75
+  llm: 0.60
+
+llm:
+  model: "gpt-4o-mini"
+  temperature: 0.0
+  max_tokens: 200
+  use_cot: true
+  candidate_top_k: 3
+
+intents:
+  - id: refund_request
+    display_name: "退款申请"
+    description: "用户申请退款或询问退款流程"
+    route_to: "refund_agent"
+    rules:
+      - patterns: ["退款", "退钱", "退货.*退款"]
+        confidence: 0.93
+      - keywords: ["退款", "退钱", "不想要了"]
+        confidence: 0.88
+    examples:
+      - "我要退款"
+      - "这个商品我想退掉"
+      - "怎么申请退款"
+
+  - id: complaint
+    display_name: "投诉建议"
+    description: "用户发起投诉或提出不满"
+    route_to: "complaint_agent"
+    rules:
+      - patterns: ["投诉", "不满", "差评", "质量.*问题"]
+        confidence: 0.92
+      - keywords: ["投诉", "不满意", "太差了"]
+        confidence: 0.87
+    examples:
+      - "我要投诉你们的服务"
+      - "这个东西质量太差了"
+      - "服务态度不好我想投诉"
+
+  - id: consultation
+    display_name: "产品咨询"
+    description: "用户咨询产品信息、价格、规格等"
+    route_to: "consultation_agent"
+    rules:
+      - patterns: ["多少钱", "价格", "规格", "参数", "尺寸"]
+        confidence: 0.90
+      - keywords: ["咨询", "了解一下", "价格"]
+        confidence: 0.85
+    examples:
+      - "这个多少钱"
+      - "请问这个产品有什么规格"
+      - "想了解一下价格"
+
+  - id: general_chat
+    display_name: "闲聊/其他"
+    description: "一般性闲聊或无法归类的消息"
+    route_to: "chat_agent"
+    is_default: true
+    rules: []
+    examples:
+      - "你好"
+      - "在吗"
