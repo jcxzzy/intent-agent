@@ -45,3 +45,19 @@ class IntentResult:
     reasoning: Optional[str] = None
     clarification_questions: Optional[List[str]] = None
     metadata: Optional[Dict] = None
+
+
+@dataclass
+class IntentMetrics:
+    classify_total: int = 0
+    classify_by_layer: Dict[str, int] = field(default_factory=dict)
+    classify_by_intent: Dict[str, int] = field(default_factory=dict)
+    classify_errors: int = 0
+
+    def record(self, result: IntentResult) -> None:
+        self.classify_total += 1
+        self.classify_by_layer[result.layer] = self.classify_by_layer.get(result.layer, 0) + 1
+        self.classify_by_intent[result.intent] = self.classify_by_intent.get(result.intent, 0) + 1
+
+    def record_error(self) -> None:
+        self.classify_errors += 1

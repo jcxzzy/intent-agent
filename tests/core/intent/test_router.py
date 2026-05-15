@@ -65,3 +65,16 @@ class TestIntentRouterIntegration:
         result = await router.classify("任何输入")
         assert result is not None
         assert result.intent is not None
+
+
+class TestIntentMetrics:
+    @pytest.mark.asyncio
+    async def test_metrics_tracking(self, config_path, mock_embedding_client, mock_llm_client):
+        router = IntentRouter(config_path, embedding_client=mock_embedding_client, llm_client=mock_llm_client)
+        await router.initialize()
+
+        await router.classify("帮我分析一下这次面试表现")
+        await router.classify("你好")
+
+        assert router.metrics.classify_total == 2
+        assert "rule" in router.metrics.classify_by_layer
