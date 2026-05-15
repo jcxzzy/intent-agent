@@ -37,11 +37,11 @@ class EmbeddingMatcher:
             best_sim = max(cosine_similarity(query_vec, v) for v in example_vecs)
             scores.append((intent_id, best_sim))
 
-        scores.sort(key=lambda x: x[1], reverse=True)
-        top_k = scores[: self._registry.llm_candidate_top_k]
-
         if not scores:
             return (None, [])
+
+        scores.sort(key=lambda x: x[1], reverse=True)
+        top_k = scores[: self._registry.llm_candidate_top_k]
 
         best_intent, best_sim = scores[0]
         if best_sim >= self._thresholds.embedding:

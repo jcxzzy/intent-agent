@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 from typing import Dict, List, Optional, Tuple
@@ -8,6 +9,13 @@ from ..models import IntentDef, IntentResult
 from ..registry import IntentRegistry
 
 logger = logging.getLogger(__name__)
+
+
+async def _invoke_llm(llm_client, prompt: str, **kwargs) -> str:
+    raw = llm_client.invoke(prompt, **kwargs)
+    if inspect.isawaitable(raw):
+        return await raw
+    return raw
 
 CLASSIFICATION_PROMPT = """你是一个意图分类器。根据用户输入，从以下意图中选择最匹配的一个：
 
@@ -35,8 +43,7 @@ class LLMClassifier:
         prompt = self._build_prompt(message, candidate_intents, context)
 
         try:
-            raw = self._llm.invoke(prompt, response_format="json")
-            response = await raw if hasattr(raw, "__await__") else raw
+            response = await _invoke_llm(self._llm, prompt, response_format="json")
             result = json.loads(response)
         except (json.JSONDecodeError, Exception) as e:
             logger.warning("LLMClassifier parse error: %s", e)
