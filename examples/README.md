@@ -78,7 +78,8 @@ class LLMClient:
     async def invoke(self, prompt: str, *, response_format: str | None = None) -> str
 ```
 
-返回值必须是 JSON 字符串：`{"reasoning": "...", "intent": "意图ID", "confidence": 0.0-1.0}`
+返回值必须是 JSON 字符串（大模型层联合预测，一次输出意图与槽位）：
+`{"reasoning": "...", "intent": "意图ID", "confidence": 0.0-1.0, "slots": {"槽位名": {"value": ..., "evidence": "原文依据"}}}`
 
 ## 配置文件格式
 
@@ -155,7 +156,11 @@ IntentRouter.classify(message)
 | `layer` | `str` | 命中层级: `rule` / `embedding` / `llm` / `clarification` / `default` |
 | `route_to` | `str \| None` | 路由目标 agent |
 | `reasoning` | `str \| None` | LLM 推理过程（仅 Layer 2） |
-| `clarification_questions` | `list[str] \| None` | 澄清问题（仅 clarification 层） |
+| `slots` | `dict` | 已填充槽位 `{name: SlotValue(value, source, confidence)}` |
+| `missing_required_slots` | `list[str]` | 仍缺失的必填槽位 |
+| `clarification_questions` | `list[str] \| None` | 澄清/缺槽追问话术 |
+
+完整字段与槽位配置说明见[项目根 README](../README.md)。
 
 ## 运行测试
 
