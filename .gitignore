@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 测试与工具缓存
+.pytest_cache/
+.coverage
+htmlcov/
+.mimosa/
+
+# 编辑器 / 系统
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code 本地文件
+.claude/settings.local.json
+.claude/worktrees/
