@@ -19,3 +19,12 @@ htmlcov/
 # Claude Code 本地文件
 .claude/settings.local.json
 .claude/worktrees/
+
+# Claude IDE 项目文件（本地工具配置，不进版本库）
+.claude/worktrees/
+.claude/settings.local.json
+
+# 项目设计文档（仅本地参考）
+docs/
+意图识别模块方案.md
+
