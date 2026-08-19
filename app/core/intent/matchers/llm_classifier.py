@@ -1,33 +1,36 @@
 from __future__ import annotations
 
-import inspect
 import json
 import logging
 from typing import Dict, List, Optional, Tuple
 
 from ..models import IntentDef, IntentResult
 from ..registry import IntentRegistry
+from ._llm_utils import invoke_llm
+from ._slot_utils import context_turns_from, format_slot_lines, merge_validated_slots
 
 logger = logging.getLogger(__name__)
 
-
-async def _invoke_llm(llm_client, prompt: str, **kwargs) -> str:
-    raw = llm_client.invoke(prompt, **kwargs)
-    if inspect.isawaitable(raw):
-        return await raw
-    return raw
-
-CLASSIFICATION_PROMPT = """你是一个意图分类器。根据用户输入，从以下意图中选择最匹配的一个：
+JOINT_CLASSIFICATION_PROMPT = """你是一个意图与槽位联合预测器。根据用户输入，从以下意图（指令API）中选择最匹配的一个，并在同一次输出中完成该意图槽位参数的填充：
 
 {intent_list}
 
 用户输入: {message}
 
 请以 JSON 格式输出：
-{{"reasoning": "简要分析", "intent": "意图ID", "confidence": 0.0-1.0}}"""
+{{"reasoning": "简要分析", "intent": "意图ID", "confidence": 0.0-1.0, "slots": {{"槽位名": {{"value": "值或null", "evidence": "输入中的原文依据", "confidence": 0.0-1.0}}}}}}
+
+要求:
+1. 槽位值只能来自用户输入或对话历史，未提及的槽位 value 必须为 null
+2. 参考示例仅展示输出格式，示例中的输入和值绝对禁止作为抽取结果
+3. enum 槽位的 value 必须是给定可选值之一
+4. evidence 必须原文引用用户输入/对话历史中支持该值的最小依据片段
+{context_rules}"""
 
 
 class LLMClassifier:
+    """Layer 2 大模型联合预测：一次调用同时返回意图与槽位参数。"""
+
     def __init__(self, llm_client, registry: IntentRegistry):
         self._llm = llm_client
         self._registry = registry
@@ -43,7 +46,7 @@ class LLMClassifier:
         prompt = self._build_prompt(message, candidate_intents, context)
 
         try:
-            response = await _invoke_llm(self._llm, prompt, response_format="json")
+            response = await invoke_llm(self._llm, prompt, response_format="json")
             result = json.loads(response)
         except (json.JSONDecodeError, Exception) as e:
             logger.warning("LLMClassifier parse error: %s", e)
@@ -58,12 +61,25 @@ class LLMClassifier:
         if not intent_def:
             return self._make_clarification(message, candidate_intents)
 
+        slots: dict = {}
+        context_turns = context_turns_from(context)
+        merge_validated_slots(
+            intent_def.slots,
+            result.get("slots"),
+            skip_names=set(),
+            message=message,
+            context_turns=context_turns,
+            into=slots,
+            logger=logger,
+        )
+
         return IntentResult(
             intent=intent_id,
             confidence=confidence,
             layer="llm",
             route_to=intent_def.route_to,
             reasoning=result.get("reasoning"),
+            slots=slots,
         )
 
     def _resolve_candidates(
@@ -90,19 +106,28 @@ class LLMClassifier:
         lines = []
         for intent in candidates:
             lines.append(f"- {intent.id}: {intent.description}")
-            if intent.examples:
-                for ex in intent.examples[:2]:
-                    lines.append(f'  示例: "{ex}"')
+            for ex in intent.examples[:2]:
+                lines.append(f'  示例: "{ex}"')
+            if intent.slots:
+                def_lines, example_lines = format_slot_lines(intent.slots)
+                lines.append("  槽位:")
+                lines.extend(f"  {l}" for l in def_lines)
+                if example_lines:
+                    lines.append("  槽位参考示例（仅展示格式，值绝对禁止照抄）:")
+                    lines.extend(f"    {l}" for l in example_lines)
 
-        intent_list = "\n".join(lines)
-        prompt = CLASSIFICATION_PROMPT.format(intent_list=intent_list, message=message)
+        context_turns = context_turns_from(context)
+        if context_turns:
+            history = "\n".join(f"  {t}" for t in context_turns[-3:])
+            context_rules = f"5. 对话历史（可作为抽取依据）:\n{history}"
+        else:
+            context_rules = ""
 
-        if context and context.get("recent_turns"):
-            turns = context["recent_turns"][-3:]
-            history = "\n".join(f"  {t}" for t in turns)
-            prompt += f"\n\n对话历史:\n{history}"
-
-        return prompt
+        return JOINT_CLASSIFICATION_PROMPT.format(
+            intent_list="\n".join(lines),
+            message=message,
+            context_rules=context_rules,
+        )
 
     def _make_clarification(
         self, message: str, candidates: List[IntentDef]

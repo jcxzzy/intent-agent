@@ -1,0 +1,64 @@
+thresholds:
+  rule: 0.85
+  embedding: 0.78
+  llm: 0.60
+
+slot_extraction:
+  enabled: true
+  llm_fallback: true
+
+intents:
+  - id: report_generation
+    display_name: "报告生成"
+    description: "生成面试报告、导出总结"
+    route_to: "report_agent"
+    rules:
+      - patterns: ["生成.*报告", "导出.*总结"]
+        confidence: 0.93
+    examples:
+      - "帮我生成报告"
+    slots:
+      # time_range: 正则只覆盖 上次/本周 变体，"本月" 仅能通过 LLM 阶段补齐
+      - name: time_range
+        type: enum
+        required: true
+        description: "报告的时间范围"
+        enum_values: ["上次", "本周", "本月"]
+        patterns:
+          - regex: "上次|最近一次"
+            value: "上次"
+          - regex: "本周|这周"
+            value: "本周"
+        prompt_when_missing: "您想导出哪次面试的报告？"
+        examples:
+          - input: "帮我生成上次面试的报告"
+            value: "上次"
+            evidence: "上次"
+      - name: report_type
+        type: enum
+        required: false
+        description: "报告类型"
+        enum_values: ["面试分析", "复盘总结"]
+        patterns:
+          - regex: "面试分析|面试报告"
+            value: "面试分析"
+        examples:
+          - input: "生成面试分析报告"
+            value: "面试分析"
+            evidence: "面试分析"
+      - name: note
+        type: string
+        required: false
+        description: "备注内容"
+        patterns:
+          - "备注[:：](.+)"          # 字符串式：捕获组即槽位值
+
+  - id: general_qa
+    display_name: "通用问答"
+    description: "一般性问答和闲聊"
+    route_to: "general_agent"
+    is_default: true
+    rules: []
+    examples:
+      - "你好"
+      - "你能做什么"

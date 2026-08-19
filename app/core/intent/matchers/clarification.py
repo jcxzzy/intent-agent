@@ -1,21 +1,14 @@
 from __future__ import annotations
 
-import inspect
 import json
 import logging
 from typing import List
 
 from ..models import IntentResult
 from ..registry import IntentRegistry
+from ._llm_utils import invoke_llm
 
 logger = logging.getLogger(__name__)
-
-
-async def _invoke_llm(llm_client, prompt: str, **kwargs) -> str:
-    raw = llm_client.invoke(prompt, **kwargs)
-    if inspect.isawaitable(raw):
-        return await raw
-    return raw
 
 CLARIFICATION_PROMPT = """用户说: "{message}"
 
@@ -56,7 +49,7 @@ class ClarificationGenerator:
 
     async def _get_questions(self, prompt: str) -> List[str]:
         try:
-            response = await _invoke_llm(self._llm, prompt, response_format="json")
+            response = await invoke_llm(self._llm, prompt, response_format="json")
             result = json.loads(response)
             questions = result.get("questions", [])
             if questions:

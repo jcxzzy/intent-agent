@@ -10,6 +10,10 @@ llm:
   use_cot: true
   candidate_top_k: 3
 
+slot_extraction:
+  enabled: true
+  llm_fallback: true    # 必填槽位正则未命中时，用 LLM（样例+提示词）补抽
+
 intents:
   - id: interview_analysis
     display_name: "面试分析"
@@ -48,6 +52,43 @@ intents:
     examples:
       - "帮我生成面试分析报告"
       - "导出这次面试的总结"
+    slots:
+      - name: time_range
+        type: enum
+        required: true
+        description: "报告的时间范围"
+        enum_values: ["上次", "本周", "本月"]
+        patterns:
+          # 映射式：命中即归一化为固定枚举值
+          - regex: "上次|最近一次"
+            value: "上次"
+          - regex: "本周|这周|这一周"
+            value: "本周"
+          - regex: "本月|这个月|当月"
+            value: "本月"
+        prompt_when_missing: "您想导出哪次面试的报告？"
+        examples:            # 仅供 LLM 提示词引用，抽取结果必须以 evidence 在用户输入中定位
+          - input: "帮我生成上次面试的报告"
+            value: "上次"
+            evidence: "上次"
+          - input: "导出这个月的复盘总结"
+            value: "本月"
+            evidence: "这个月"
+
+      - name: report_type
+        type: enum
+        required: false
+        description: "报告类型"
+        enum_values: ["面试分析", "复盘总结"]
+        patterns:
+          - regex: "面试分析|面试报告"
+            value: "面试分析"
+          - regex: "复盘总结|总结报告"
+            value: "复盘总结"
+        examples:
+          - input: "生成面试分析报告"
+            value: "面试分析"
+            evidence: "面试分析"
 
   - id: preference_setting
     display_name: "偏好设置"

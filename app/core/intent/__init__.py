@@ -3,8 +3,9 @@ from .matchers import (
     EmbeddingMatcher,
     LLMClassifier,
     RuleMatcher,
+    SlotExtractor,
 )
-from .models import IntentDef, IntentResult, RuleDef, Thresholds
+from .models import IntentDef, IntentResult, RuleDef, SlotDef, SlotValue, Thresholds
 from .registry import IntentRegistry
 from .router import IntentRouter
 
@@ -13,10 +14,13 @@ __all__ = [
     "IntentResult",
     "IntentDef",
     "RuleDef",
+    "SlotDef",
+    "SlotValue",
     "Thresholds",
     "IntentRegistry",
     "RuleMatcher",
     "EmbeddingMatcher",
     "LLMClassifier",
     "ClarificationGenerator",
+    "SlotExtractor",
 ]

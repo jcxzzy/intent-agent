@@ -8,12 +8,14 @@ import numpy as np
 import yaml
 from numpy.typing import NDArray
 
-from .models import IntentDef, RuleDef, Thresholds
+from .models import IntentDef, RuleDef, SlotDef, Thresholds
 
 logger = logging.getLogger(__name__)
 
 CompiledRules = Dict[str, List[Tuple[Optional[re.Pattern], List[str], float]]]
 EmbeddingMap = Dict[str, List[NDArray]]
+# intent_id -> [(SlotDef, [(compiled_regex, fixed_value_or_None)])]
+CompiledSlots = Dict[str, List[Tuple[SlotDef, List[Tuple[re.Pattern, Optional[str]]]]]]
 
 
 class IntentRegistry:
@@ -24,7 +26,10 @@ class IntentRegistry:
         self._thresholds = Thresholds()
         self._compiled_rules: CompiledRules = {}
         self._example_embeddings: EmbeddingMap = {}
+        self._compiled_slots: CompiledSlots = {}
         self._llm_candidate_top_k = 3
+        self._slot_extraction_enabled = True
+        self._slot_llm_fallback = True
 
     @property
     def intents(self) -> Dict[str, IntentDef]:
@@ -39,10 +44,15 @@ class IntentRegistry:
         llm_cfg = raw.get("llm", {})
         self._llm_candidate_top_k = llm_cfg.get("candidate_top_k", 3)
 
+        slot_cfg = raw.get("slot_extraction", {})
+        self._slot_extraction_enabled = slot_cfg.get("enabled", True)
+        self._slot_llm_fallback = slot_cfg.get("llm_fallback", True)
+
         intents_raw = raw.get("intents", [])
         self._intents.clear()
         self._compiled_rules.clear()
         self._example_embeddings.clear()
+        self._compiled_slots.clear()
 
         for item in intents_raw:
             intent = self._parse_intent(item)
@@ -52,6 +62,7 @@ class IntentRegistry:
 
         self._validate()
         self._compile_rules()
+        self._compile_slots()
         await self._compute_embeddings()
 
         logger.info("IntentRegistry loaded %d intents from %s", len(self._intents), self._config_path)
@@ -75,6 +86,21 @@ class IntentRegistry:
 
     def get_compiled_rules(self) -> CompiledRules:
         return dict(self._compiled_rules)
+
+    def get_compiled_slots(self, intent_id: str) -> List[Tuple[SlotDef, List[Tuple[re.Pattern, Optional[str]]]]]:
+        return self._compiled_slots.get(intent_id, [])
+
+    def get_intent_slots(self, intent_id: str) -> List[SlotDef]:
+        intent = self._intents.get(intent_id)
+        return list(intent.slots) if intent else []
+
+    @property
+    def slot_extraction_enabled(self) -> bool:
+        return self._slot_extraction_enabled
+
+    @property
+    def slot_llm_fallback(self) -> bool:
+        return self._slot_llm_fallback
 
     def get_example_embeddings(self) -> EmbeddingMap:
         return dict(self._example_embeddings)
@@ -100,6 +126,18 @@ class IntentRegistry:
                 keywords=r.get("keywords", []),
                 confidence=r.get("confidence", 0.85),
             ))
+        slots = []
+        for s in raw.get("slots", []):
+            slots.append(SlotDef(
+                name=s["name"],
+                type=s.get("type", "string"),
+                required=s.get("required", False),
+                description=s.get("description", ""),
+                patterns=s.get("patterns", []),
+                enum_values=s.get("enum_values", []),
+                prompt_when_missing=s.get("prompt_when_missing", ""),
+                examples=s.get("examples", []),
+            ))
         return IntentDef(
             id=raw["id"],
             display_name=raw["display_name"],
@@ -110,6 +148,7 @@ class IntentRegistry:
             requires_context=raw.get("requires_context", False),
             is_default=raw.get("is_default", False),
             is_special=raw.get("is_special", False),
+            slots=slots,
         )
 
     def _validate(self) -> None:
@@ -131,6 +170,21 @@ class IntentRegistry:
                 compiled.append((regex, list(rule.keywords), rule.confidence))
             if compiled:
                 self._compiled_rules[intent_id] = compiled
+
+    def _compile_slots(self) -> None:
+        self._compiled_slots.clear()
+        for intent in self._intents.values():
+            entries = []
+            for slot in intent.slots:
+                compiled = []
+                for p in slot.patterns:
+                    if isinstance(p, dict):
+                        compiled.append((re.compile(p["regex"]), p.get("value")))
+                    else:
+                        compiled.append((re.compile(p), None))
+                entries.append((slot, compiled))
+            if entries:
+                self._compiled_slots[intent.id] = entries
 
     async def _compute_embeddings(self) -> None:
         self._example_embeddings.clear()
